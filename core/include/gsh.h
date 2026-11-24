@@ -17,9 +17,11 @@ typedef struct {
     char saver_file[GSH_PATH_MAX];
     char execution_backend[16];
     char powershell_executable[GSH_PATH_MAX];
+    char zsh_executable[GSH_PATH_MAX];
     unsigned idle_seconds;
     unsigned history_size;
     unsigned powershell_profile;
+    unsigned zsh_profile;
 } GshConfig;
 
 typedef struct {
@@ -34,7 +36,9 @@ typedef struct {
     unsigned color;
 } GshSaver;
 
-/* Paths in configuration files are relative to the file, not the shell's cwd. */
+/* Paths in configuration files are relative to the file, not the shell's cwd.
+ * On non-Windows hosts, backslashes in configured values are treated as path
+ * separators so one shell.ini can be shared between Windows and macOS. */
 int gsh_load_config(const char *path, GshConfig *out, char *error, size_t size);
 int gsh_load_theme(const char *path, GshTheme *out, char *error, size_t size);
 int gsh_load_saver(const char *path, GshSaver *out, char *error, size_t size);

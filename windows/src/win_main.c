@@ -771,6 +771,11 @@ static void help(void)
 static int initialize_backend(void)
 {
     strcpy(active_backend, *backend_override ? backend_override : config.execution_backend);
+    if (!strcmp(active_backend, "zsh")) {
+        fprintf(stderr, "gsh: the zsh backend is only available in GSH for macOS; "
+                        "set execution_backend to powershell or native\n");
+        return 0;
+    }
     session_started = 1;
     if (!strcmp(active_backend, "powershell")) {
         /* PowerShell owns ll in this mode, so Set-Alias can replace it normally. */
