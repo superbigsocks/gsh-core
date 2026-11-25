@@ -10,13 +10,15 @@ configurations are available.
 - Add that `bin` directory to PATH and restart VS Code after changing PATH.
 - Keep `gsh-config` and `gsh-customization` next to `gsh-core`.
 
-CMake is not required for the tasks below.
+CMake is not required for the tasks below. The build script moved from
+`gsh-core\build.ps1` to `gsh-core\windows\build.ps1`; update existing tasks to
+call the new path. Output is still written to `gsh-core\build`.
 
 ## Build, Run, and Test
 
 | Action | How |
 | --- | --- |
-| Build | `Ctrl+Shift+B` (runs `build.ps1`) |
+| Build | `Ctrl+Shift+B` (runs `gsh-core\windows\build.ps1`) |
 | Build and run all tests | Command Palette > **Tasks: Run Test Task** |
 | Run the shell | **Tasks: Run Task** > `gsh: run in new window` |
 | Debug the shell | Select **Debug gsh** in the Run and Debug view, then press `F5` (opens its own console) |

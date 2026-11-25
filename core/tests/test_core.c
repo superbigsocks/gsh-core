@@ -1,20 +1,28 @@
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 
 #include "gsh.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
 static unsigned checks;
-static char fixture[MAX_PATH];
+static char fixture[GSH_PATH_MAX];
 static char error[GSH_PATH_MAX + 512];
 
 #define CHECK(expression) do { \
     ++checks; \
     if (!(expression)) { \
         fprintf(stderr, "%s:%d: failed: %s\n", __FILE__, __LINE__, #expression); \
-        DeleteFileA(fixture); \
+        remove(fixture); \
         exit(1); \
     } \
 } while (0)
@@ -25,6 +33,42 @@ static void write_fixture(const char *content)
     CHECK(file != NULL);
     CHECK(fputs(content, file) >= 0);
     CHECK(fclose(file) == 0);
+}
+
+/* Paths come back with native separators: '\\' on Windows, '/' elsewhere. */
+static int same_path(const char *actual, const char *windows_form)
+{
+    char expected[GSH_PATH_MAX];
+    size_t i;
+    if (strlen(windows_form) >= sizeof(expected)) return 0;
+    for (i = 0; windows_form[i]; ++i) {
+#ifdef _WIN32
+        expected[i] = windows_form[i];
+#else
+        expected[i] = windows_form[i] == '\\' ? '/' : windows_form[i];
+#endif
+    }
+    expected[i] = '\0';
+    return !strcmp(actual, expected);
+}
+
+static int create_fixture(void)
+{
+#ifdef _WIN32
+    char directory[MAX_PATH];
+    DWORD length = GetTempPathA(sizeof(directory), directory);
+    return length && length < sizeof(directory) && GetTempFileNameA(directory, "gsh", 0, fixture);
+#else
+    const char *directory = getenv("TMPDIR");
+    int descriptor;
+    if (!directory || !*directory) directory = "/tmp";
+    if (snprintf(fixture, sizeof(fixture), "%s/gsh-test.XXXXXX", directory) >= (int)sizeof(fixture))
+        return 0;
+    descriptor = mkstemp(fixture);
+    if (descriptor < 0) return 0;
+    close(descriptor);
+    return 1;
+#endif
 }
 
 static void test_parser(void)
@@ -75,15 +119,15 @@ static void test_paths(void)
 {
     char path[128];
     CHECK(gsh_resolve_path("C:\\settings\\shell.ini", "..\\themes\\dark.ini", path, sizeof(path)));
-    CHECK(!strcmp(path, "C:\\settings\\..\\themes\\dark.ini"));
+    CHECK(same_path(path, "C:\\settings\\..\\themes\\dark.ini"));
     CHECK(gsh_resolve_path("C:\\settings\\shell.ini", "D:\\theme.ini", path, sizeof(path)));
-    CHECK(!strcmp(path, "D:\\theme.ini"));
+    CHECK(same_path(path, "D:\\theme.ini"));
     CHECK(gsh_resolve_path("settings/shell.ini", "../themes/dark.ini", path, sizeof(path)));
     CHECK(!strcmp(path, "settings/../themes/dark.ini"));
     CHECK(gsh_resolve_path("shell.ini", "theme.ini", path, sizeof(path)));
     CHECK(!strcmp(path, "theme.ini"));
     CHECK(gsh_resolve_path("C:\\settings\\shell.ini", "\\\\host\\share\\theme.ini", path, sizeof(path)));
-    CHECK(!strcmp(path, "\\\\host\\share\\theme.ini"));
+    CHECK(same_path(path, "\\\\host\\share\\theme.ini"));
     CHECK(gsh_resolve_path("C:\\settings\\shell.ini", "", path, sizeof(path)));
     CHECK(!strcmp(path, ""));
     CHECK(!gsh_resolve_path("folder\\config.ini", "long.ini", path, 4));
@@ -119,6 +163,18 @@ static void test_config(void)
     CHECK(!strcmp(config.execution_backend, "native"));
     CHECK(!strcmp(config.powershell_executable, "powershell.exe"));
     CHECK(config.powershell_profile == 0);
+    CHECK(!strcmp(config.zsh_executable, "/bin/zsh"));
+    CHECK(config.zsh_profile == 0);
+    write_fixture("theme_file=t.ini\nsaver_file=s.ini\nexecution_backend=zsh\n"
+                  "zsh_executable=/opt/zsh\nzsh_profile=1\n");
+    CHECK(gsh_load_config(fixture, &config, error, sizeof(error)));
+    CHECK(!strcmp(config.execution_backend, "zsh"));
+    CHECK(!strcmp(config.zsh_executable, "/opt/zsh"));
+    CHECK(config.zsh_profile == 1);
+    write_fixture("theme_file=t.ini\nsaver_file=s.ini\nzsh_executable=\n");
+    CHECK(!gsh_load_config(fixture, &config, error, sizeof(error)));
+    write_fixture("theme_file=t.ini\nsaver_file=s.ini\nzsh_profile=2\n");
+    CHECK(!gsh_load_config(fixture, &config, error, sizeof(error)));
     write_fixture("theme_file=t.ini\nsaver_file=s.ini\nexecution_backend=powershell\n"
                   "powershell_executable=pwsh.exe\npowershell_profile=1\n");
     CHECK(gsh_load_config(fixture, &config, error, sizeof(error)));
@@ -233,10 +289,7 @@ static void test_idle(void)
 
 int main(void)
 {
-    char directory[MAX_PATH];
-    DWORD length = GetTempPathA(sizeof(directory), directory);
-    if (!length || length >= sizeof(directory) ||
-        !GetTempFileNameA(directory, "gsh", 0, fixture)) {
+    if (!create_fixture()) {
         fprintf(stderr, "Cannot create a test fixture\n");
         return 1;
     }
@@ -247,7 +300,7 @@ int main(void)
     test_theme_and_errors();
     test_saver();
     test_idle();
-    CHECK(DeleteFileA(fixture));
+    CHECK(remove(fixture) == 0);
     {
         GshTheme theme;
         CHECK(!gsh_load_theme(fixture, &theme, error, sizeof(error)));

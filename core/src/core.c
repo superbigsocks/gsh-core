@@ -126,6 +126,9 @@ int gsh_resolve_path(const char *file, const char *value, char *out, size_t size
     if (prefix + strlen(value) >= size) return 0;
     memcpy(out, file, prefix);
     memcpy(out + prefix, value, strlen(value) + 1);
+#ifndef _WIN32
+    for (; *out; ++out) if (*out == '\\') *out = '/';
+#endif
     return 1;
 }
 
@@ -141,21 +144,27 @@ int gsh_load_config(const char *path, GshConfig *out, char *error, size_t size)
         {"saver_file", TEXT, config.saver_file, sizeof(config.saver_file), 0, 0},
         {"execution_backend", TEXT, config.execution_backend, sizeof(config.execution_backend), 0, 0},
         {"powershell_executable", TEXT, config.powershell_executable, sizeof(config.powershell_executable), 0, 0},
+        {"zsh_executable", TEXT, config.zsh_executable, sizeof(config.zsh_executable), 0, 0},
         {"idle_seconds", NUMBER, &config.idle_seconds, 0, 0, 86400},
         {"history_size", NUMBER, &config.history_size, 0, 0, GSH_HISTORY_MAX},
-        {"powershell_profile", NUMBER, &config.powershell_profile, 0, 0, 1}
+        {"powershell_profile", NUMBER, &config.powershell_profile, 0, 0, 1},
+        {"zsh_profile", NUMBER, &config.zsh_profile, 0, 0, 1}
     };
     strcpy(config.title, "GSH");
     strcpy(config.prompt, "gsh>");
     strcpy(config.execution_backend, "native");
     strcpy(config.powershell_executable, "powershell.exe");
+    strcpy(config.zsh_executable, "/bin/zsh");
     config.idle_seconds = 300;
     config.history_size = 20;
     if (!read_fields(path, fields, sizeof(fields) / sizeof(fields[0]), error, size)) return 0;
-    if (strcmp(config.execution_backend, "native") && strcmp(config.execution_backend, "powershell"))
-        return fail(error, size, "execution_backend must be native or powershell");
+    if (strcmp(config.execution_backend, "native") && strcmp(config.execution_backend, "powershell") &&
+        strcmp(config.execution_backend, "zsh"))
+        return fail(error, size, "execution_backend must be native, powershell or zsh");
     if (!*config.powershell_executable)
         return fail(error, size, "powershell_executable must not be empty");
+    if (!*config.zsh_executable)
+        return fail(error, size, "zsh_executable must not be empty");
     if (!*config.title || !*config.prompt || !*config.theme_file || !*config.saver_file)
         return fail(error, size, "title, prompt, theme_file and saver_file must not be empty");
     if (!gsh_resolve_path(path, config.theme_file, resolved, sizeof(resolved)))
