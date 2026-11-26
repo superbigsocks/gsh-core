@@ -22,6 +22,19 @@ Use `--config <file>` or `GSH_CONFIG` to choose another one.
 Usage: gsh [--config file] [--backend zsh|native] [-c command]
 ```
 
+### Open a new window
+
+After building, run this from the repository root:
+
+```sh
+./macos/open-window.sh
+```
+
+This opens GSH in a new Terminal.app window. macOS may ask for permission to
+control Terminal. The new session uses Terminal's environment and starting
+directory, not those of the calling shell; the launcher takes no arguments.
+It is a separate script, not a `gsh --window` option.
+
 ## How the zsh session works
 
 - One `zsh -i` process runs for the whole GSH session on its own pseudo-terminal,
